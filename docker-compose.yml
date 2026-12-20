@@ -1,0 +1,57 @@
+services:
+  db:
+    build: ./db
+    image: ${DOCKERHUB_USER:-username}/moodbites-db:latest
+    container_name: moodbites-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_rahasia}
+      MYSQL_DATABASE: ${DB_NAME:-moodbites}
+      MYSQL_USER: ${DB_USER:-moodbites}
+      MYSQL_PASSWORD: ${DB_PASS:-moodbites_pass}
+    volumes:
+      - moodbites_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  web:
+    build: ./app
+    image: ${DOCKERHUB_USER:-username}/moodbites-web:latest
+    container_name: moodbites-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-moodbites}
+      DB_USER: ${DB_USER:-moodbites}
+      DB_PASS: ${DB_PASS:-moodbites_pass}
+    ports:
+      - "${WEB_PORT:-8082}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/health.php || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: moodbites-pma
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: db
+    ports:
+      - "${PMA_PORT:-8083}:80"
+    profiles: ["tools"]
+
+volumes:
+  moodbites_data:
